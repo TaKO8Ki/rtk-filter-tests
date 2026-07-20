@@ -1,0 +1,209 @@
+name: Filter candidate
+
+on:
+  push:
+    branches-ignore:
+      - main
+  workflow_dispatch:
+    inputs:
+      filter:
+        description: RTK filter suite to test
+        required: true
+        type: choice
+        default: sbt
+        options:
+          - sbt
+      rtk_ref:
+        description: RTK branch, tag, commit, or pull-request ref to test
+        required: true
+        default: refs/pull/752/head
+
+permissions:
+  contents: read
+
+concurrency:
+  group: filter-${{ inputs.filter || 'sbt' }}-${{ inputs.rtk_ref || 'refs/pull/752/head' }}
+  cancel-in-progress: true
+
+jobs:
+  build-candidate:
+    name: Build RTK candidate
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out filter tests
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Check out RTK candidate
+        uses: actions/checkout@v4
+        with:
+          repository: rtk-ai/rtk
+          ref: ${{ inputs.rtk_ref || 'refs/pull/752/head' }}
+          path: .work/rtk
+          persist-credentials: false
+
+      - name: Build candidate
+        run: cargo build --locked --release --manifest-path .work/rtk/Cargo.toml
+
+      - name: Package candidate
+        run: |
+          mkdir artifact
+          cp .work/rtk/target/release/rtk artifact/rtk
+          git -C .work/rtk rev-parse HEAD | tee artifact/revision.txt
+
+      - name: Upload candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: rtk-candidate
+          path: artifact/
+          if-no-files-found: error
+          retention-days: 7
+
+  executor:
+    name: ${{ inputs.filter || 'sbt' }} command contract
+    needs: build-candidate
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out filter tests
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Download candidate
+        uses: actions/download-artifact@v4
+        with:
+          name: rtk-candidate
+          path: candidate
+
+      - name: Run command contract
+        env:
+          FILTER: ${{ inputs.filter || 'sbt' }}
+          RTK_BIN: ${{ github.workspace }}/candidate/rtk
+        run: |
+          chmod +x "$RTK_BIN"
+          result_dir=".results/$FILTER/command-contract"
+          mkdir -p "$result_dir"
+          set +e
+          set -o pipefail
+          ./runners/run-contract.sh "$FILTER" 2>&1 | tee "$result_dir/summary.log"
+          status=$?
+          set -e
+          printf '%s\n' "$status" > "$result_dir/exit-status"
+          exit "$status"
+
+      - name: Upload command-contract results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: filter-${{ inputs.filter || 'sbt' }}-command-contract
+          path: .results/${{ inputs.filter || 'sbt' }}/command-contract/
+          if-no-files-found: warn
+          retention-days: 14
+
+  real-projects:
+    name: ${{ inputs.filter || 'sbt' }} real-project checks
+    needs: build-candidate
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Check out filter tests
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Download candidate
+        uses: actions/download-artifact@v4
+        with:
+          name: rtk-candidate
+          path: candidate
+
+      - name: Run real-project checks
+        env:
+          FILTER: ${{ inputs.filter || 'sbt' }}
+          RTK_BIN: ${{ github.workspace }}/candidate/rtk
+        run: |
+          chmod +x "$RTK_BIN"
+          mkdir -p ".results/$FILTER"
+          set +e
+          set -o pipefail
+          ./runners/run-projects.sh "$FILTER" 2>&1 | tee ".results/$FILTER/run.log"
+          status=$?
+          set -e
+          printf '%s\n' "$status" > ".results/$FILTER/exit-status"
+          exit "$status"
+
+      - name: Upload reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: filter-${{ inputs.filter || 'sbt' }}-projects
+          path: .results/${{ inputs.filter || 'sbt' }}/
+          if-no-files-found: warn
+          retention-days: 14
+
+  report:
+    name: Review report
+    if: always()
+    needs:
+      - build-candidate
+      - executor
+      - real-projects
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out filter tests
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Download candidate metadata
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: rtk-candidate
+          path: collected/candidate
+
+      - name: Download command-contract results
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: filter-${{ inputs.filter || 'sbt' }}-command-contract
+          path: collected/contract
+
+      - name: Download real-project results
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: filter-${{ inputs.filter || 'sbt' }}-projects
+          path: collected/projects
+
+      - name: Render review report
+        env:
+          FILTER: ${{ inputs.filter || 'sbt' }}
+          CONTRACT_JOB_RESULT: ${{ needs.executor.result }}
+          PROJECTS_JOB_RESULT: ${{ needs.real-projects.result }}
+        run: |
+          revision=unknown
+          if [[ -f collected/candidate/revision.txt ]]; then
+            revision=$(< collected/candidate/revision.txt)
+          fi
+          export RTK_REVISION="$revision"
+          ruby scripts/render-report.rb \
+            collected/contract \
+            collected/projects \
+            | tee review-report.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload review report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: filter-${{ inputs.filter || 'sbt' }}-review-report
+          path: |
+            review-report.md
+            collected/contract/
+            collected/projects/
+          if-no-files-found: warn
+          retention-days: 14

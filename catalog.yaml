@@ -1,0 +1,8 @@
+version: 1
+
+repositories:
+  typelevel-cats:
+    url: https://github.com/typelevel/cats.git
+    revision: 75888eca239fd22f1a53666b80e206a0da021ac5
+    filters:
+      - sbt
