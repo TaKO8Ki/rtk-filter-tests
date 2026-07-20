@@ -89,7 +89,9 @@ and reused by the command-contract and real-project jobs. Real-project reports
 are uploaded even when an assertion fails. A final report job consolidates the
 candidate revision, job outcomes, command-contract output, and per-project
 summaries into `review-report.md`. The report is shown in the workflow summary
-and uploaded with the native and filtered logs for use during code review.
+and uploaded with the native and filtered logs for use during code review. If
+the tested commit belongs to an open pull request, the report job also creates
+or updates a single pull-request comment with the summary and workflow link.
 
 ## Adding a repository
 
