@@ -34,9 +34,26 @@ capture_in() {
     local directory=$2
     shift 2
     set +e
-    (cd "$directory" && "$@") > "$output_file" 2>&1
+    if [[ -n "${COMMAND_TIMEOUT:-}" ]]; then
+        (
+            cd "$directory"
+            timeout --signal=TERM --kill-after=5s "$COMMAND_TIMEOUT" "$@"
+        ) > "$output_file" 2>&1
+    else
+        (cd "$directory" && "$@") > "$output_file" 2>&1
+    fi
     CAPTURE_STATUS=$?
     set -e
+}
+
+print_capture_command() {
+    local label=$1
+    shift
+    if [[ -n "${COMMAND_TIMEOUT:-}" ]]; then
+        print_command "$label" timeout --signal=TERM --kill-after=5s "$COMMAND_TIMEOUT" "$@"
+    else
+        print_command "$label" "$@"
+    fi
 }
 
 prepare_command() {
@@ -59,8 +76,8 @@ compare_command() {
     NATIVE_LOG="$RESULT_DIR/$case_id-native.log"
     FILTERED_LOG="$RESULT_DIR/$case_id-filtered.log"
 
-    print_command "Native command" "$@"
-    print_command "RTK command" "$RTK_BIN" "$@"
+    print_capture_command "Native command" "$@"
+    print_capture_command "RTK command" "$RTK_BIN" "$@"
 
     capture_in "$NATIVE_LOG" "$NATIVE_PROJECT_DIR" "$@"
     NATIVE_STATUS=$CAPTURE_STATUS
@@ -73,13 +90,24 @@ compare_command() {
         fail "$case_id exit status" "native=$NATIVE_STATUS filtered=$FILTERED_STATUS"
     fi
 
-    local native_words filtered_words
+    local native_words filtered_words reduction reduction_tenths
     native_words=$(wc -w < "$NATIVE_LOG")
     filtered_words=$(wc -w < "$FILTERED_LOG")
-    if [[ $filtered_words -lt $native_words ]]; then
-        pass "$case_id output reduced" "$native_words -> $filtered_words words"
+    if [[ $native_words -gt 0 ]]; then
+        reduction_tenths=$(( (native_words - filtered_words) * 1000 / native_words ))
+        if [[ $reduction_tenths -ge 0 ]]; then
+            reduction="$((reduction_tenths / 10)).$((reduction_tenths % 10))% reduction"
+        else
+            reduction_tenths=$(( -reduction_tenths ))
+            reduction="-$((reduction_tenths / 10)).$((reduction_tenths % 10))% reduction"
+        fi
     else
-        fail "$case_id output reduced" "$native_words -> $filtered_words words"
+        reduction="reduction unavailable"
+    fi
+    if [[ $filtered_words -lt $native_words ]]; then
+        pass "$case_id output reduced" "$native_words -> $filtered_words words ($reduction)"
+    else
+        fail "$case_id output reduced" "$native_words -> $filtered_words words ($reduction)"
     fi
 }
 

@@ -1,8 +1,18 @@
 version: 1
 
 repositories:
+  scala-scala3-example-project:
+    url: https://github.com/scala/scala3-example-project.git
+    revision: a327177a2bc8ef9c499726d038e56694d6f7cddb
+    filters:
+      - sbt
   typelevel-cats:
     url: https://github.com/typelevel/cats.git
     revision: 75888eca239fd22f1a53666b80e206a0da021ac5
+    filters:
+      - sbt
+  typelevel-cats-effect:
+    url: https://github.com/typelevel/cats-effect.git
+    revision: 18fdf52498b00f9908caea77b8c132664656c781
     filters:
       - sbt

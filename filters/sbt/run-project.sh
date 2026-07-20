@@ -65,6 +65,8 @@ set -euo pipefail
 mkdir -p /work/native /work/filtered
 cp -a /corpus/project/. /work/native/
 cp -a /corpus/project/. /work/filtered/
+git config --global --add safe.directory /work/native
+git config --global --add safe.directory /work/filtered
 
 export RTK_BIN=/usr/local/bin/rtk
 export RESULT_DIR=/results

@@ -5,8 +5,8 @@ filters. A catalog associates pinned open-source repositories with filters;
 shell case files define how each repository is exercised.
 
 The initial suite targets the SBT filter in
-[rtk-ai/rtk#752](https://github.com/rtk-ai/rtk/pull/752) using a pinned
-`typelevel/cats` revision.
+[rtk-ai/rtk#752](https://github.com/rtk-ai/rtk/pull/752) using pinned Scala and
+Typelevel repositories.
 
 ## Design
 
@@ -32,6 +32,18 @@ The generic runner selects catalog entries for a filter, checks out each pinned
 revision, and delegates execution to that filter. The shared comparison helper
 runs the project command natively and through RTK, then compares exit status and
 output size. Filter-specific validators inspect the filtered output.
+
+The current SBT corpus covers these real commands:
+
+| Repository | Commands | Purpose |
+| --- | --- | --- |
+| `typelevel/cats` | `kernelJVM/compile`, `kernelLawsJVM/test` | Scoped compile and 1,701-test MUnit run |
+| `scala/scala3-example-project` | `run` | Deterministic root application run |
+| `typelevel/cats-effect` | `exampleJVM/run` | Scoped long-running application, terminated after 30 seconds |
+
+The Cats Effect example prints `started` and then intentionally runs forever.
+The case precompiles both worktrees, applies the same timeout to native SBT and
+RTK, and verifies that both outputs preserve the startup marker.
 
 ```text
 catalog.yaml                         Repository/filter associations
