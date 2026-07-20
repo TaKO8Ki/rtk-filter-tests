@@ -91,7 +91,9 @@ candidate revision, job outcomes, command-contract output, and per-project
 summaries into `review-report.md`. The report is shown in the workflow summary
 and uploaded with the native and filtered logs for use during code review. If
 the tested commit belongs to an open pull request, the report job also creates
-or updates a single pull-request comment with the summary and workflow link.
+or updates a single pull-request comment with the exact commands, collapsible
+native and RTK-filtered output previews, and a workflow link. Complete logs
+remain available in the report artifact.
 
 ## Adding a repository
 

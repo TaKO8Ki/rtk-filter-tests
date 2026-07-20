@@ -21,6 +21,14 @@ fail() {
     printf '\n'
 }
 
+print_command() {
+    local label=$1
+    shift
+    printf '%s:' "$label"
+    printf ' %q' "$@"
+    printf '\n'
+}
+
 capture_in() {
     local output_file=$1
     local directory=$2
@@ -50,6 +58,9 @@ compare_command() {
 
     NATIVE_LOG="$RESULT_DIR/$case_id-native.log"
     FILTERED_LOG="$RESULT_DIR/$case_id-filtered.log"
+
+    print_command "Native command" "$@"
+    print_command "RTK command" "$RTK_BIN" "$@"
 
     capture_in "$NATIVE_LOG" "$NATIVE_PROJECT_DIR" "$@"
     NATIVE_STATUS=$CAPTURE_STATUS
